@@ -1,7 +1,8 @@
 "use client";
-
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { supabase } from "@/lib/supabaseClient";
 
 export default function SignUp() {
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
@@ -14,6 +15,10 @@ export default function SignUp() {
     agreeTerms: false,
   });
   const [passwordMatch, setPasswordMatch] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const router = useRouter();
   const cursorRef = useRef(null);
   const ringRef = useRef(null);
 
@@ -58,13 +63,67 @@ export default function SignUp() {
     }
   };
 
-  const handleSignUp = (e) => {
+  const signInWithGitHub = async () => {
+    setIsLoading(true);
+    setError("");
+
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "github",
+      });
+
+      if (error) {
+        setError(error.message);
+      }
+    } catch (err) {
+      setError("Failed to sign up with GitHub");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleSignUp = async (e) => {
     e.preventDefault();
+    setIsLoading(true);
+    setError("");
+    setSuccess("");
+
     if (!passwordMatch) {
-      alert("Passwords do not match!");
+      setError("Passwords do not match!");
+      setIsLoading(false);
       return;
     }
-    console.log("Sign up with:", formData);
+
+    try {
+      const { email, password, fullName } = formData;
+
+      const { error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            full_name: fullName,
+          },
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+
+      if (error) {
+        setError(error.message);
+        return;
+      }
+
+      setSuccess("Check your email to confirm your signup! You'll be redirected to login shortly...");
+      
+      // Redirect to login page after delay to allow user to read the message
+      setTimeout(() => {
+        router.push("/login");
+      }, 2500);
+    } catch (err) {
+      setError("An unexpected error occurred. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -119,6 +178,20 @@ export default function SignUp() {
             </h1>
             <p className="text-gray-300">Start tracking your expenses with AI-powered insights</p>
           </div>
+
+          {/* Error message */}
+          {error && (
+            <div className="p-4 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm mb-4">
+              {error}
+            </div>
+          )}
+
+          {/* Success message */}
+          {success && (
+            <div className="p-4 rounded-lg bg-green-500/10 border border-green-500/30 text-green-400 text-sm mb-4">
+              {success}
+            </div>
+          )}
 
           {/* Sign up form */}
           <form onSubmit={handleSignUp} className="space-y-5 mb-8">
@@ -224,12 +297,12 @@ export default function SignUp() {
             {/* Sign up button */}
             <button
               type="submit"
-              disabled={!formData.agreeTerms || !passwordMatch}
+              disabled={!formData.agreeTerms || !passwordMatch || isLoading}
               className="w-full group relative inline-block disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <div className="absolute -inset-0.5 bg-gradient-to-r from-red-500 via-red-500 to-red-600 rounded-lg blur-lg opacity-75 group-hover:opacity-100 transition-opacity duration-300 group-hover:blur-xl shadow-2xl"></div>
               <div className="relative w-full px-4 py-3 bg-red-500 hover:bg-red-600 text-white font-semibold rounded-lg transition-all duration-300 disabled:bg-red-700">
-                Create Account
+                {isLoading ? "Creating Account..." : "Create Account"}
               </div>
             </button>
           </form>
@@ -249,7 +322,9 @@ export default function SignUp() {
           {/* OAuth button */}
           <button
             type="button"
-            className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-lg bg-white/5 border border-white/10 hover:border-red-500/30 text-white font-medium transition-all duration-300 hover:bg-white/10 cursor-pointer"
+            onClick={signInWithGitHub}
+            disabled={isLoading}
+            className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-lg bg-white/5 border border-white/10 hover:border-red-500/30 text-white font-medium transition-all duration-300 hover:bg-white/10 cursor-pointer disabled:opacity-50\"
           >
             <svg
               className="w-5 h-5"

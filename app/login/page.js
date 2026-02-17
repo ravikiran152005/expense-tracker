@@ -2,12 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { supabase } from "@/lib/supabaseClient";
+import { useRouter } from "next/navigation";
 
 export default function Login() {
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const [isClient, setIsClient] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
+  const router = useRouter();
   const cursorRef = useRef(null);
   const ringRef = useRef(null);
 
@@ -35,10 +40,48 @@ export default function Login() {
     };
   }, []);
 
-  const handleSignIn = (e) => {
+  const handleSignIn = async (e) => {
     e.preventDefault();
-    // Handle sign in logic here
-    console.log("Sign in with:", { email, password });
+    setIsLoading(true);
+    setError("");
+
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (error) {
+        setError(error.message);
+        return;
+      }
+
+      // Redirect to dashboard on successful login
+      router.push("/dashboard");
+    } catch (err) {
+      setError("An unexpected error occurred. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const signInWithGitHub = async () => {
+    setIsLoading(true);
+    setError("");
+
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "github",
+      });
+
+      if (error) {
+        setError(error.message);
+      }
+    } catch (err) {
+      setError("Failed to sign in with GitHub");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -94,6 +137,13 @@ export default function Login() {
             <p className="text-gray-300">Sign in to access your expense dashboard</p>
           </div>
 
+          {/* Error message */}
+          {error && (
+            <div className="p-4 rounded-lg bg-red-500/10 border border-red-500/30 text-red-400 text-sm mb-4">
+              {error}
+            </div>
+          )}
+
           {/* Login form */}
           <form onSubmit={handleSignIn} className="space-y-5 mb-8">
             {/* Email input */}
@@ -138,11 +188,12 @@ export default function Login() {
             {/* Sign in button */}
             <button
               type="submit"
-              className="w-full group relative inline-block"
+              disabled={isLoading}
+              className="w-full group relative inline-block disabled:opacity-50"
             >
               <div className="absolute -inset-0.5 bg-gradient-to-r from-red-500 via-red-500 to-red-600 rounded-lg blur-lg opacity-75 group-hover:opacity-100 transition-opacity duration-300 group-hover:blur-xl shadow-2xl"></div>
-              <div className="relative w-full px-4 py-3 bg-red-500 hover:bg-red-600 text-white font-semibold rounded-lg transition-all duration-300">
-                Sign In
+              <div className="relative w-full px-4 py-3 bg-red-500 hover:bg-red-600 text-white font-semibold rounded-lg transition-all duration-300 disabled:bg-red-700">
+                {isLoading ? "Signing In..." : "Sign In"}
               </div>
             </button>
           </form>
@@ -163,8 +214,10 @@ export default function Login() {
           <div className="space-y-3 mb-8">
             {/* GitHub sign in */}
             <button
+              onClick={signInWithGitHub}
               type="button"
-              className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-lg bg-white/5 border border-white/10 hover:border-red-500/30 text-white font-medium transition-all duration-300 hover:bg-white/10 cursor-pointer"
+              disabled={isLoading}
+              className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-lg bg-white/5 border border-white/10 hover:border-red-500/30 text-white font-medium transition-all duration-300 hover:bg-white/10 cursor-pointer disabled:opacity-50"
             >
               <svg
                 className="w-5 h-5"
