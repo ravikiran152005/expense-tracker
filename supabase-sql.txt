@@ -38,3 +38,34 @@ $$ language plpgsql security definer;
 create trigger on_auth_user_created
 after insert on auth.users
 for each row execute procedure public.handle_new_user();
+
+
+create table public.transactions (
+  id uuid default gen_random_uuid() primary key,
+  user_id uuid references auth.users(id) on delete cascade,
+  transaction_id text not null,
+  value_date date,
+  type text,
+  amount numeric,
+  currency text,
+  transaction_code text,
+  reference text,
+  category text,
+  raw_line text,
+  created_at timestamp default now()
+);
+
+alter table public.transactions enable row level security;
+
+create policy "Users can insert own transactions"
+on public.transactions
+for insert
+with check (auth.uid() = user_id);
+
+create policy "Users can view own transactions"
+on public.transactions
+for select
+using (auth.uid() = user_id);
+
+create unique index unique_transaction_per_user
+on public.transactions (user_id, transaction_id);
