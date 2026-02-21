@@ -12,6 +12,7 @@ export default function Dashboard() {
   const [userEmail, setUserEmail] = useState("");
   const [session, setSession] = useState(null);
   const [transactions, setTransactions] = useState([]);
+  const [allTransactions, setAllTransactions] = useState([]);
   const [isLoadingTransactions, setIsLoadingTransactions] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadMessage, setUploadMessage] = useState("");
@@ -57,7 +58,8 @@ export default function Dashboard() {
         const startDate = firstDay.toISOString().split('T')[0];
         const endDate = lastDay.toISOString().split('T')[0];
 
-        const { data, error } = await supabase
+        // Fetch ALL transactions for stats calculation
+        const { data: allData, error: allError } = await supabase
           .from("transactions")
           .select("*")
           .eq("user_id", currentSession.user.id)
@@ -65,14 +67,18 @@ export default function Dashboard() {
           .lte("value_date", endDate)
           .order("value_date", { ascending: false });
 
-        if (error) {
-          console.error("Error fetching transactions:", error);
+        if (allError) {
+          console.error("Error fetching transactions:", allError);
+          setAllTransactions([]);
           setTransactions([]);
         } else {
-          setTransactions(data || []);
+          setAllTransactions(allData || []);
+          // Display only 10 transactions
+          setTransactions((allData || []).slice(0, 10));
         }
       } catch (error) {
         console.error("Error:", error);
+        setAllTransactions([]);
         setTransactions([]);
       } finally {
         setIsLoadingTransactions(false);
@@ -173,7 +179,8 @@ export default function Dashboard() {
             .order("value_date", { ascending: false });
           
           if (!error) {
-            setTransactions(data || []);
+            setAllTransactions(data || []);
+            setTransactions((data || []).slice(0, 10));
           }
           // Clear message after 3 seconds
           setTimeout(() => {
@@ -193,9 +200,9 @@ export default function Dashboard() {
     }
   };
 
-  // Calculate stats from transactions
+  // Calculate stats from ALL transactions in the month
   const calculateStats = () => {
-    if (transactions.length === 0) {
+    if (allTransactions.length === 0) {
       return [
         { label: "Total Spent", value: "₹0", change: "No transactions yet" },
         { label: "Total Income", value: "₹0", change: "No transactions yet" },
@@ -203,19 +210,19 @@ export default function Dashboard() {
       ];
     }
 
-    const debits = transactions
+    const debits = allTransactions
       .filter((t) => t.type === "DEBIT")
       .reduce((sum, t) => sum + (t.amount || 0), 0);
 
-    const credits = transactions
+    const credits = allTransactions
       .filter((t) => t.type === "CREDIT")
       .reduce((sum, t) => sum + (t.amount || 0), 0);
 
     const net = credits - debits;
 
     return [
-      { label: "Total Spent", value: `₹${debits.toFixed(2)}`, change: `${transactions.filter(t => t.type === "DEBIT").length} debits` },
-      { label: "Total Income", value: `₹${credits.toFixed(2)}`, change: `${transactions.filter(t => t.type === "CREDIT").length} credits` },
+      { label: "Total Spent", value: `₹${debits.toFixed(2)}`, change: `${allTransactions.filter(t => t.type === "DEBIT").length} debits` },
+      { label: "Total Income", value: `₹${credits.toFixed(2)}`, change: `${allTransactions.filter(t => t.type === "CREDIT").length} credits` },
       { label: "Net Balance", value: `₹${net.toFixed(2)}`, change: net >= 0 ? "Positive balance" : "Negative balance" },
     ];
   };
@@ -325,9 +332,11 @@ export default function Dashboard() {
                 disabled={isUploading}
                 className="hidden"
               />
-              <button className="px-6 py-3 rounded-lg bg-white/5 border border-white/10 text-white font-semibold hover:bg-white/10 transition-all duration-300">
-                View Reports
-              </button>
+              <Link href="/reports">
+                <button className="px-6 py-3 rounded-lg bg-white/5 border border-white/10 text-white font-semibold hover:bg-white/10 transition-all duration-300">
+                  View Reports
+                </button>
+              </Link>
             </div>
 
             {/* Upload Status Message */}
@@ -342,7 +351,7 @@ export default function Dashboard() {
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-2xl font-bold text-white">Recent Transactions</h2>
-              <Link href="/dashboard">
+              <Link href="/transactions">
                 <button className="text-sm text-red-400 hover:text-red-300 transition-colors cursor-pointer">
                   View All →
                 </button>
